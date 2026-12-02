@@ -202,8 +202,9 @@
   textarea{ resize:vertical; font-family:var(--mono); font-size:13.5px; line-height:1.4; padding:14px 16px; }
   .input-lg{ font-size:17px !important; font-weight:700; padding:10px 14px !important; }
 
-  .history-tabs{ display:flex; flex-direction:column; gap:4px; margin-bottom:8px; max-height:220px; overflow-y:auto; }
-  .history-tabs:empty{ display:none; }
+  #t_historyTabs .sub-details{ margin-bottom:8px; }
+  #t_historyTabs .sub-details[open] > summary{ margin-bottom:6px; }
+  .history-tabs{ display:flex; flex-direction:column; gap:4px; max-height:220px; overflow-y:auto; }
   .history-item{ padding:6px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface); cursor:pointer; }
   .history-item:hover{ border-color:var(--border-strong); }
   .history-item.active{ background:var(--violet-soft); border-color:transparent; }
@@ -714,7 +715,7 @@
       </div>
       <div class="field" style="margin-top:16px;">
         <label for="t_rawText">업무 텍스트</label>
-        <div id="t_historyTabs" class="history-tabs"></div>
+        <div id="t_historyTabs"></div>
         <textarea id="t_rawText" rows="14" placeholder="9/8
 - 지인페스타_키비주얼 신규 3종, 베리 5종 제작
 - 팀회의
@@ -1624,7 +1625,8 @@ function t_renderHistoryTabs(){
   const activeDate = $('t_date').value;
   const container = $('t_historyTabs');
   if (dates.length === 0) { container.innerHTML = ''; return; }
-  container.innerHTML = dates.map(date => {
+  const wasOpen = !!container.querySelector('details[open]');
+  const items = dates.map(date => {
     const entry = history[date];
     const cls = date === activeDate ? 'history-item active' : 'history-item';
     const preview = t_historyPreview(entry.text || '');
@@ -1637,6 +1639,7 @@ function t_renderHistoryTabs(){
       ${preview ? `<div class="history-item-preview">${esc(preview)}</div>` : ''}
     </div>`;
   }).join('');
+  container.innerHTML = `<details class="sub-details"${wasOpen ? ' open' : ''}><summary>${ICON_CHEVRON_SM}히스토리 <span class="badge dim">${dates.length}개</span></summary><div class="history-tabs">${items}</div></details>`;
   container.querySelectorAll('.history-item').forEach(item => {
     item.addEventListener('click', (e) => {
       if (e.target.closest('.history-item-del')) return;
