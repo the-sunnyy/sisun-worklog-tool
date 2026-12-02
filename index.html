@@ -202,14 +202,18 @@
   textarea{ resize:vertical; font-family:var(--mono); font-size:13.5px; line-height:1.4; padding:14px 16px; }
   .input-lg{ font-size:17px !important; font-weight:700; padding:10px 14px !important; }
 
-  .history-tabs{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+  .history-tabs{ display:flex; flex-direction:column; gap:4px; margin-bottom:8px; max-height:220px; overflow-y:auto; }
   .history-tabs:empty{ display:none; }
-  .history-tab{ display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; padding:2px 4px 2px 9px; border-radius:999px; background:transparent; border:1px solid var(--border); color:var(--text-faint); cursor:pointer; }
-  .history-tab:hover{ color:var(--violet-ink); }
-  .history-tab.active{ background:var(--violet-soft); border-color:transparent; color:var(--violet-ink); }
-  .history-tab .del{ display:inline-flex; align-items:center; justify-content:center; width:15px; height:15px; border-radius:50%; background:transparent; font-size:11px; line-height:1; opacity:0.6; }
-  .history-tab .del:hover{ opacity:1; }
-  .history-tab .del:hover{ background:var(--rose); color:#fff; }
+  .history-item{ padding:6px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface); cursor:pointer; }
+  .history-item:hover{ border-color:var(--border-strong); }
+  .history-item.active{ background:var(--violet-soft); border-color:transparent; }
+  .history-item-main{ display:flex; align-items:center; gap:8px; }
+  .history-item-date{ font-size:12.5px; font-weight:700; color:var(--text); }
+  .history-item.active .history-item-date{ color:var(--violet-ink); }
+  .history-item-time{ font-size:11px; color:var(--text-faint); margin-left:auto; }
+  .history-item-del{ display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; border-radius:50%; background:transparent; font-size:11px; line-height:1; color:var(--text-faint); opacity:0.7; flex-shrink:0; }
+  .history-item-del:hover{ opacity:1; background:var(--rose); color:#fff; }
+  .history-item-preview{ margin-top:2px; font-size:11.5px; color:var(--text-faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
   /* ================= 버튼 ================= */
   .row-actions{ display:flex; align-items:center; gap:12px; margin-top:18px; flex-wrap:wrap; }
@@ -1533,7 +1537,7 @@ function t_loadSettings(){
   if (saved.rawText) {
     const migrated = t_loadHistory();
     if (!migrated[$('t_date').value]) {
-      migrated[$('t_date').value] = saved.rawText;
+      migrated[$('t_date').value] = { text: saved.rawText, updatedAt: null };
       t_saveHistory(migrated);
     }
     delete saved.rawText;
@@ -1541,7 +1545,7 @@ function t_loadSettings(){
   }
 
   const history = t_loadHistory();
-  $('t_rawText').value = history[$('t_date').value] || '';
+  $('t_rawText').value = (history[$('t_date').value] || {}).text || '';
   t_renderHistoryTabs();
 }
 
@@ -1555,8 +1559,14 @@ function t_saveSettings(){
   }));
 }
 
+/* 옛날 저장분(날짜 → 글자 그대로)과 새 저장분(날짜 → {text, updatedAt})을 둘 다 받아서 항상 {text, updatedAt} 꼴로 돌려줌 */
 function t_loadHistory(){
-  return JSON.parse(localStorage.getItem(T_HISTORY_KEY) || '{}');
+  const raw = JSON.parse(localStorage.getItem(T_HISTORY_KEY) || '{}');
+  const out = {};
+  Object.entries(raw).forEach(([date, v]) => {
+    out[date] = (v && typeof v === 'object') ? v : { text: v, updatedAt: null };
+  });
+  return out;
 }
 
 function t_saveHistory(history){
@@ -1568,12 +1578,34 @@ function t_historyLabel(dateStr){
   return `${parseInt(m, 10)}/${parseInt(d, 10)} 업무일지`;
 }
 
+/* 언제 기록했는지: 오늘/어제는 시간만, 그보다 전이면 날짜+시간 */
+function t_historyTimeLabel(iso){
+  if (!iso) return '기록 시각 미상';
+  const d = new Date(iso);
+  const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const today = todayLocal();
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  const yDate = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+  const dDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  if (dDate === today) return `오늘 ${hhmm} 기록`;
+  if (dDate === yDate) return `어제 ${hhmm} 기록`;
+  return `${d.getMonth() + 1}/${d.getDate()} ${hhmm} 기록`;
+}
+
+/* 이전에 어디까지 썼는지 감 잡게: 마지막 줄 미리보기 + 줄 수 */
+function t_historyPreview(text){
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+  if (!lines.length) return '';
+  const last = lines[lines.length - 1];
+  return `${lines.length}줄 · 마지막: ${last.length > 40 ? last.slice(0, 40) + '…' : last}`;
+}
+
 function t_saveCurrentToHistory(){
   const date = $('t_date').value;
   if (!date) return;
   const text = $('t_rawText').value;
   const history = t_loadHistory();
-  if (text.trim()) history[date] = text;
+  if (text.trim()) history[date] = { text, updatedAt: new Date().toISOString() };
   else delete history[date];
   t_saveHistory(history);
   t_renderHistoryTabs();
@@ -1582,7 +1614,7 @@ function t_saveCurrentToHistory(){
 function t_switchToDate(date){
   const history = t_loadHistory();
   $('t_date').value = date;
-  $('t_rawText').value = history[date] || '';
+  $('t_rawText').value = (history[date] || {}).text || '';
   t_renderHistoryTabs();
 }
 
@@ -1593,13 +1625,25 @@ function t_renderHistoryTabs(){
   const container = $('t_historyTabs');
   if (dates.length === 0) { container.innerHTML = ''; return; }
   container.innerHTML = dates.map(date => {
-    const cls = date === activeDate ? 'history-tab active' : 'history-tab';
-    return `<span class="${cls}" data-date="${date}">${t_historyLabel(date)}<span class="del" data-date="${date}" title="삭제">×</span></span>`;
+    const entry = history[date];
+    const cls = date === activeDate ? 'history-item active' : 'history-item';
+    const preview = t_historyPreview(entry.text || '');
+    return `<div class="${cls}" data-date="${date}">
+      <div class="history-item-main">
+        <span class="history-item-date">${t_historyLabel(date)}</span>
+        <span class="history-item-time">${t_historyTimeLabel(entry.updatedAt)}</span>
+        <button class="history-item-del" data-date="${date}" title="삭제" aria-label="삭제">×</button>
+      </div>
+      ${preview ? `<div class="history-item-preview">${esc(preview)}</div>` : ''}
+    </div>`;
   }).join('');
-  container.querySelectorAll('.history-tab').forEach(tab => {
-    tab.addEventListener('click', () => t_switchToDate(tab.dataset.date));
+  container.querySelectorAll('.history-item').forEach(item => {
+    item.addEventListener('click', (e) => {
+      if (e.target.closest('.history-item-del')) return;
+      t_switchToDate(item.dataset.date);
+    });
   });
-  container.querySelectorAll('.del').forEach(del => {
+  container.querySelectorAll('.history-item-del').forEach(del => {
     del.addEventListener('click', (e) => {
       e.stopPropagation();
       const date = del.dataset.date;
