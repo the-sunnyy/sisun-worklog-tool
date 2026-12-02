@@ -1794,6 +1794,15 @@ function mdOnly(iso){
   return `${parseInt(m, 10)}/${parseInt(d, 10)}`;
 }
 
+/* 월 안에서 몇 번째 주인지 (1~7일=1주차, 8~14일=2주차...) — 매주 반복되는 비딩/정기건이
+   중복 의심으로 걸릴 때 제목에 넣어 구분하는 용도 */
+function t_weekOfMonth(iso){
+  if (!iso) return '';
+  const day = parseInt(iso.split('-')[2], 10);
+  if (!day) return '';
+  return `${Math.ceil(day / 7)}주차`;
+}
+
 function detectBrand(text){
   const bidding = text.match(/\[비딩\]\s*(\S+)/);
   if (bidding) return `비딩_${bidding[1]}`;
@@ -2210,7 +2219,13 @@ async function t_parse(){
       }
       const dup = existingTitles.find(t => t.includes(r.key));
       r.isDup = !!dup;
-      r.dupNote = dup ? `기존 항목과 이름이 비슷합니다: "${dup.slice(0,40)}..."` : '';
+      if (dup) {
+        const week = t_weekOfMonth(r.reqDate);
+        if (week && !r.cols['업무 요청내용'].includes(week)) {
+          r.cols['업무 요청내용'] = r.cols['업무 요청내용'].replace(/^<([^>]*)>/, (m, inner) => `<${inner} ${week}>`);
+        }
+      }
+      r.dupNote = dup ? `기존 항목과 이름이 비슷합니다: "${dup.slice(0,40)}..." — 주차를 넣어 구분했어요, 맞는지 확인해주세요.` : '';
       r.note = r.notes.join(' ');
     });
 
