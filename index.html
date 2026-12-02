@@ -1059,6 +1059,21 @@ function s_rowDate(scheduleText, year) {
   if (!m) return null;
   return new Date(year, parseInt(m[1], 10) - 1, parseInt(m[2], 10));
 }
+
+/* 제작 일정 칸에 날짜가 여러 개 적혀 있을 때(전달→소재전달→라이브 순), 뒤에 나온 날짜가
+   앞 날짜보다 빠르면 오타/중복 의심 — WINTER 3차 중복 행(11/30 전달, 11/2 라이브) 사고로 추가 */
+function s_scheduleAnomaly(scheduleText, year) {
+  if (!scheduleText) return null;
+  const matches = [...scheduleText.matchAll(/(\d{1,2})\/(\d{1,2})/g)];
+  if (matches.length < 2) return null;
+  let prev = null;
+  for (const m of matches) {
+    const d = new Date(year, parseInt(m[1], 10) - 1, parseInt(m[2], 10));
+    if (prev && d < prev) return '날짜 순서가 뒤바뀐 것 같아요 (뒤에 적힌 날짜가 앞 날짜보다 빠름) — 중복/오타 행인지 확인해주세요.';
+    prev = d;
+  }
+  return null;
+}
 /* 그 날짜가 속한 주의 수요일 (수요일 시작 7일 단위) */
 function s_wedStart(d) {
   const s = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -1185,8 +1200,17 @@ async function s_run() {
 
       if (!groups[status]) groups[status] = [];
       groups[status].push({ line, week, date: dateObj, dateLabel: dateStr, ddayTier: s_ddayTier(ddayDiff) });
-      tableRows.push({ status, date: dateStr, dateObj, label: `${row.brand}-${row.campaign}`, brand: row.brand.trim(), campaign: row.campaign.trim(), id: s_itemId(row) });
+      tableRows.push({
+        status, date: dateStr, dateObj, label: `${row.brand}-${row.campaign}`,
+        brand: row.brand.trim(), campaign: row.campaign.trim(), id: s_itemId(row),
+        anomaly: s_scheduleAnomaly(r[col.schedule] || '', year),
+      });
     }
+
+    /* 같은 브랜드-기획전명이 두 번 이상 나오면(실수로 중복 입력된 행일 수 있음) 표시 */
+    const campaignCount = {};
+    tableRows.forEach(r => { campaignCount[r.label] = (campaignCount[r.label] || 0) + 1; });
+    tableRows.forEach(r => { r.isDupCampaign = campaignCount[r.label] > 1; });
 
     /* 요청일 급한 순(날짜 빠른 순)으로 정렬, 날짜 미상은 맨 뒤로 */
     const s_dateCmp = (a, b) => (!a && !b) ? 0 : (!a ? 1 : (!b ? -1 : a - b));
@@ -1379,6 +1403,20 @@ function s_renderResult(tableRows, groups, aggregate, wedAgg, tabName, hasBaseli
   sum += '</div>';
   sum += `<a class="rs-agg" href="#sec-agg">최종 집계 <b>${aggregate.monthTotal.total}</b>종<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></a>`;
   $('s_summary').innerHTML = sum;
+
+  /* 데이터 확인: 같은 브랜드-기획전명이 중복으로 들어갔거나, 제작 일정 날짜 순서가 뒤바뀐 행
+     (WINTER 3차 중복 행처럼 요청일 집계를 부풀리는 사고를 미리 잡아줌) */
+  const flaggedRows = tableRows.filter(r => r.isDupCampaign || r.anomaly);
+  if (flaggedRows.length) {
+    html += '<div class="card">';
+    html += `<details class="sub-details" open><summary>${ICON_CHEVRON_SM}데이터 확인 ${flaggedRows.length}건 — 집계가 부풀려질 수 있어요</summary><ul class="excluded-list">`;
+    flaggedRows.forEach(r => {
+      const tag = r.isDupCampaign ? '<span class="badge danger">중복 의심</span>' : '<span class="badge warn">날짜 확인</span>';
+      const reason = r.isDupCampaign ? '같은 브랜드-기획전명이 이 탭에 두 번 이상 있어요.' : r.anomaly;
+      html += `<li>${s_brandChips(r.brand)} ${esc(r.campaign)} — ${tag} ${esc(reason)}</li>`;
+    });
+    html += '</ul></details></div>';
+  }
 
   /* 1. 새 항목 + 전체 목록 */
   html += s_secHead('sec-new', 1, hasBaseline ? '새로 추가된 항목' : '전체 항목 목록',
