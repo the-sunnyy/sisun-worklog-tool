@@ -171,6 +171,7 @@
 
   /* ================= 실행 카드 (시선) ================= */
   .run-card{ padding:20px 24px; }
+  #t_wlCard{ padding-bottom:14px; }
   .run-row{ display:flex; align-items:flex-end; gap:12px; flex-wrap:wrap; }
   .run-row .field{ flex:0 1 220px; }
   .run-row .run-side{ display:flex; align-items:center; gap:12px; padding-bottom:2px; margin-left:auto; }
@@ -178,7 +179,7 @@
   .conn::before{ content:''; width:7px; height:7px; border-radius:50%; background:currentColor; }
   .conn.ok{ color:var(--green-ink); }
   .conn.off{ color:var(--amber-ink); }
-  details.settings{ margin-top:16px; border-top:1px solid var(--border); padding-top:12px; }
+  details.settings{ margin-top:10px; border-top:1px solid var(--border); padding-top:8px; }
   details.settings > summary{ cursor:pointer; list-style:none; display:inline-flex; align-items:center; gap:8px; font-size:13.5px; font-weight:600; color:var(--text-dim); }
   details.settings > summary::-webkit-details-marker{ display:none; }
   details.settings > summary:hover{ color:var(--text); }
@@ -202,9 +203,17 @@
   textarea{ resize:vertical; font-family:var(--mono); font-size:13.5px; line-height:1.4; padding:14px 16px; }
   .input-lg{ font-size:17px !important; font-weight:700; padding:10px 14px !important; }
 
-  #t_historyTabs .sub-details{ margin-bottom:8px; }
-  #t_historyTabs .sub-details[open] > summary{ margin-bottom:6px; }
-  .history-tabs{ display:flex; flex-direction:column; gap:4px; max-height:220px; overflow-y:auto; }
+  #t_historyTabs{ position:relative; }
+  #t_historyTabs .sub-details{ margin:0; }
+  #t_historyTabs .sub-details > summary{ padding:6px 12px; border:1px solid var(--border); border-radius:999px; background:var(--surface); }
+  #t_historyTabs .sub-details > summary:hover{ border-color:var(--border-strong); color:var(--text); }
+  #t_historyTabs .sub-details[open] > summary{ border-color:var(--violet); color:var(--violet-ink); background:var(--violet-soft); }
+  #t_historyTabs .sub-details[open] > summary{ margin-bottom:0; }
+  .history-tabs{ position:absolute; top:calc(100% + 6px); left:0; z-index:30; width:340px; max-width:min(80vw, 340px); max-height:min(60vh, 360px); overflow-y:auto; display:flex; flex-direction:column; gap:10px; background:var(--surface); border:1px solid var(--border); border-radius:12px; box-shadow:var(--shadow-lg); padding:10px; }
+  .hist-search{ font-size:12.5px; padding:7px 10px; border-radius:8px; }
+  .hist-group-label{ font-size:11px; font-weight:800; color:var(--text-faint); padding:0 2px; }
+  .hist-group{ display:flex; flex-direction:column; gap:4px; }
+  .hist-empty{ font-size:12px; color:var(--text-faint); padding:8px 2px; }
   .history-item{ padding:6px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface); cursor:pointer; }
   .history-item:hover{ border-color:var(--border-strong); }
   .history-item.active{ background:var(--violet-soft); border-color:transparent; }
@@ -711,11 +720,10 @@
         <label class="inline-field" for="t_date" title="날짜 줄이 없는 항목에만 적용돼요"><span>기본 날짜</span><input id="t_date" type="date" /></label>
         <label class="inline-field" for="t_owner" title="줄 끝 괄호에 다른 사람 이름이 있으면 자동으로 빼요"><span>담당자</span><input id="t_owner" type="text" placeholder="노진선" /></label>
         <button class="primary btn-sm" id="t_parseBtn" title="⌘ + Enter">변환하기</button>
+        <div id="t_historyTabs"></div>
         <div class="status-msg" id="t_log"></div>
       </div>
       <div class="field" style="margin-top:16px;">
-        <label for="t_rawText">업무 텍스트</label>
-        <div id="t_historyTabs"></div>
         <textarea id="t_rawText" rows="14" placeholder="9/8
 - 지인페스타_키비주얼 신규 3종, 베리 5종 제작
 - 팀회의
@@ -1617,18 +1625,28 @@ function t_historyLabel(dateStr){
   return `${parseInt(m, 10)}/${parseInt(d, 10)} 업무일지`;
 }
 
-/* 언제 기록했는지: 오늘/어제는 시간만, 그보다 전이면 날짜+시간 */
-function t_historyTimeLabel(iso){
+/* 상대 시간: 방금 전 / N분 전 / N시간 전 / N일 전 */
+function t_relativeTime(iso){
+  if (!iso) return '시각 미상';
+  const diffMin = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if (diffMin < 1) return '방금 전';
+  if (diffMin < 60) return `${diffMin}분 전`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}시간 전`;
+  return `${Math.floor(diffHr / 24)}일 전`;
+}
+
+/* 날짜 그룹 헤더: 오늘/어제는 그대로, 그보다 전이면 "M월 D일" */
+function t_dateGroupLabel(iso){
   if (!iso) return '기록 시각 미상';
   const d = new Date(iso);
-  const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   const today = todayLocal();
   const y = new Date(); y.setDate(y.getDate() - 1);
   const yDate = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
   const dDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  if (dDate === today) return `오늘 ${hhmm} 기록`;
-  if (dDate === yDate) return `어제 ${hhmm} 기록`;
-  return `${d.getMonth() + 1}/${d.getDate()} ${hhmm} 기록`;
+  if (dDate === today) return '오늘';
+  if (dDate === yDate) return '어제';
+  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
 }
 
 /* 이전에 어디까지 썼는지 감 잡게: 마지막 줄 미리보기 + 줄 수 */
@@ -1657,27 +1675,63 @@ function t_switchToDate(date){
   t_renderHistoryTabs();
 }
 
+/* 검색어로 항목/그룹 보이기·숨기기 */
+function t_filterHistoryList(scope, query){
+  const q = query.trim().toLowerCase();
+  let anyGroupVisible = false;
+  scope.querySelectorAll('.hist-group').forEach(group => {
+    let anyVisible = false;
+    group.querySelectorAll('.history-item').forEach(item => {
+      const hit = !q || (item.dataset.search || '').includes(q);
+      item.style.display = hit ? '' : 'none';
+      if (hit) anyVisible = true;
+    });
+    group.style.display = anyVisible ? '' : 'none';
+    if (anyVisible) anyGroupVisible = true;
+  });
+  const empty = scope.querySelector('#t_histEmpty');
+  if (empty) empty.style.display = anyGroupVisible ? 'none' : '';
+}
+
 function t_renderHistoryTabs(){
   const history = t_loadHistory();
   const dates = Object.keys(history).sort().reverse();
   const activeDate = $('t_date').value;
   const container = $('t_historyTabs');
   if (dates.length === 0) { container.innerHTML = ''; return; }
+
   const wasOpen = !!container.querySelector('details[open]');
-  const items = dates.map(date => {
-    const entry = history[date];
+  const prevQuery = container.querySelector('#t_histSearch')?.value || '';
+
+  /* 최근에 저장한 순으로 정렬 (시각 모르는 옛 기록은 맨 뒤) */
+  const rows = dates.map(date => ({ date, entry: history[date] }));
+  rows.sort((a, b) => (b.entry.updatedAt || '').localeCompare(a.entry.updatedAt || ''));
+
+  const groupsHtml = [];
+  let curLabel = null, curItems = [];
+  const flushGroup = () => {
+    if (curItems.length) groupsHtml.push(`<div class="hist-group"><div class="hist-group-label">${esc(curLabel)}</div>${curItems.join('')}</div>`);
+    curItems = [];
+  };
+  rows.forEach(({ date, entry }) => {
+    const label = t_dateGroupLabel(entry.updatedAt);
+    if (label !== curLabel) { flushGroup(); curLabel = label; }
     const cls = date === activeDate ? 'history-item active' : 'history-item';
     const preview = t_historyPreview(entry.text || '');
-    return `<div class="${cls}" data-date="${date}">
+    const search = `${t_historyLabel(date)} ${preview}`.toLowerCase();
+    curItems.push(`<div class="${cls}" data-date="${date}" data-search="${esc(search)}">
       <div class="history-item-main">
         <span class="history-item-date">${t_historyLabel(date)}</span>
-        <span class="history-item-time">${t_historyTimeLabel(entry.updatedAt)}</span>
+        <span class="history-item-time">${t_relativeTime(entry.updatedAt)}</span>
         <button class="history-item-del" data-date="${date}" title="삭제" aria-label="삭제">×</button>
       </div>
       ${preview ? `<div class="history-item-preview">${esc(preview)}</div>` : ''}
-    </div>`;
-  }).join('');
-  container.innerHTML = `<details class="sub-details"${wasOpen ? ' open' : ''}><summary>${ICON_CHEVRON_SM}히스토리 <span class="badge dim">${dates.length}개</span></summary><div class="history-tabs">${items}</div></details>`;
+    </div>`);
+  });
+  flushGroup();
+
+  container.innerHTML = `<details class="sub-details"${wasOpen ? ' open' : ''}><summary>${ICON_CHEVRON_SM}히스토리 <span class="badge dim">${dates.length}개</span></summary><div class="history-tabs"><input id="t_histSearch" class="hist-search" placeholder="날짜, 내용으로 찾기" value="${esc(prevQuery)}">${groupsHtml.join('')}<div class="hist-empty" id="t_histEmpty" style="display:none;">검색 결과가 없어요</div></div></details>`;
+
   container.querySelectorAll('.history-item').forEach(item => {
     item.addEventListener('click', (e) => {
       if (e.target.closest('.history-item-del')) return;
@@ -1696,6 +1750,12 @@ function t_renderHistoryTabs(){
       t_renderHistoryTabs();
     });
   });
+  const searchInput = container.querySelector('#t_histSearch');
+  if (searchInput) {
+    searchInput.addEventListener('click', (e) => e.stopPropagation());
+    searchInput.addEventListener('input', () => t_filterHistoryList(container, searchInput.value));
+    if (prevQuery) t_filterHistoryList(container, prevQuery);
+  }
 }
 
 function todayLocal(){
