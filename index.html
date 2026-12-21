@@ -497,6 +497,8 @@
   .group-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
   .excluded-list{ font-size:13px; color:var(--text-dim); margin-top:6px; list-style:none; padding:0; }
   .excluded-list li{ padding:8px 0; border-bottom:1px solid var(--border); line-height:1.6; }
+  .excluded-list li a{ color:var(--accent-ink); font-weight:700; white-space:nowrap; }
+  .excluded-list li a:hover{ text-decoration:underline; }
   .excluded-list li:last-child{ border-bottom:none; }
   details.legend{ margin-top:12px; }
   details.legend summary{ cursor:pointer; font-size:13px; color:var(--text-dim); font-weight:600; display:inline-flex; align-items:center; gap:6px; }
@@ -1224,6 +1226,7 @@ async function s_run() {
         status, date: dateStr, dateObj, label: `${row.brand}-${row.campaign}`,
         brand: row.brand.trim(), campaign: row.campaign.trim(), id: s_itemId(row),
         anomaly: s_scheduleAnomaly(r[col.schedule] || '', year),
+        week, sheetRow: i + 1,
       });
     }
 
@@ -1247,7 +1250,7 @@ async function s_run() {
     }
     s_saveSeenIds(sheetId, tabName, currentIds);
 
-    s_renderResult(tableRows, groups, aggregate, wedAgg, tabName, prevIds !== null);
+    s_renderResult(tableRows, groups, aggregate, wedAgg, tabName, prevIds !== null, sheetId);
   } catch (e) {
     $('s_log').textContent = '오류: ' + e.message;
   } finally {
@@ -1408,7 +1411,7 @@ function bindWeekSwitch(scope){
   });
 }
 
-function s_renderResult(tableRows, groups, aggregate, wedAgg, tabName, hasBaseline) {
+function s_renderResult(tableRows, groups, aggregate, wedAgg, tabName, hasBaseline, sheetId) {
   const doneCount = tableRows.filter(r => r.status === '완료').length;
   const newRows = hasBaseline ? tableRows.filter(r => r.isNew) : [];
   const now = new Date();
@@ -1432,8 +1435,9 @@ function s_renderResult(tableRows, groups, aggregate, wedAgg, tabName, hasBaseli
     html += `<details class="sub-details" open><summary>${ICON_CHEVRON_SM}데이터 확인 ${flaggedRows.length}건 — 집계가 부풀려질 수 있어요</summary><ul class="excluded-list">`;
     flaggedRows.forEach(r => {
       const tag = r.isDupCampaign ? '<span class="badge danger">중복 의심</span>' : '<span class="badge warn">날짜 확인</span>';
-      const reason = r.isDupCampaign ? '같은 브랜드-기획전명이 이 탭에 두 번 이상 있어요.' : r.anomaly;
-      html += `<li>${s_brandChips(r.brand)} ${esc(r.campaign)} — ${tag} ${esc(reason)}</li>`;
+      const reason = r.isDupCampaign ? '같은 브랜드-기획전명이 이 탭에 두 번 이상 있어요. 주차가 다르면 실제로는 중복이 아닐 수 있어요.' : r.anomaly;
+      const sheetUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/edit?range=${encodeURIComponent(tabName)}!A${r.sheetRow}`;
+      html += `<li>${s_brandChips(r.brand)} ${esc(r.campaign)} <span class="badge dim">${esc(r.week)}</span> — ${tag} ${esc(reason)} <a href="${sheetUrl}" target="_blank" rel="noopener">${r.sheetRow}행 시트에서 보기</a></li>`;
     });
     html += '</ul></details></div>';
   }
