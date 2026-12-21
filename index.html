@@ -499,6 +499,15 @@
   .excluded-list li{ padding:8px 0; border-bottom:1px solid var(--border); line-height:1.6; }
   .excluded-list li a{ color:var(--accent-ink); font-weight:700; white-space:nowrap; }
   .excluded-list li a:hover{ text-decoration:underline; }
+  .info-tip{ position:relative; cursor:help; }
+  .info-tip::after{
+    content:attr(data-tooltip); position:absolute; top:calc(100% + 6px); left:0;
+    background:var(--text); color:var(--bg); font-size:11.5px; font-weight:600; line-height:1.4;
+    padding:7px 10px; border-radius:8px; white-space:normal; width:max-content; max-width:240px;
+    box-shadow:var(--shadow-md); opacity:0; visibility:hidden; pointer-events:none;
+    transition:opacity 0.12s; z-index:40;
+  }
+  .info-tip:hover::after, .info-tip:focus-visible::after{ opacity:1; visibility:visible; }
   .excluded-list li:last-child{ border-bottom:none; }
   details.legend{ margin-top:12px; }
   details.legend summary{ cursor:pointer; font-size:13px; color:var(--text-dim); font-weight:600; display:inline-flex; align-items:center; gap:6px; }
@@ -1187,6 +1196,7 @@ async function s_run() {
       schedule: colIndex('제작 일정'),
       brand: colIndex('브랜드'),
       campaign: colIndex('기획전명'),
+      resource: colIndex('제작 리소스'),
       materialType: colIndex('소재 유형'),
       image: colIndex('이미지'),
       template: colIndex('템플릿'),
@@ -1226,7 +1236,7 @@ async function s_run() {
         status, date: dateStr, dateObj, label: `${row.brand}-${row.campaign}`,
         brand: row.brand.trim(), campaign: row.campaign.trim(), id: s_itemId(row),
         anomaly: s_scheduleAnomaly(r[col.schedule] || '', year),
-        week, sheetRow: i + 1,
+        week, sheetRow: i + 1, resource: (r[col.resource] || '').trim(),
       });
     }
 
@@ -1263,6 +1273,12 @@ function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;',
 
 function s_aggRowText(label, b) {
   return `${label} 신규 ${b.new}종${b.template ? `, 템플릿 ${b.template}종` : ''}, 베리 ${b.veri}종${b.biz ? `, 비즈보드 ${b.biz}종` : ''}${b.video ? `, 영상 ${b.video}종` : ''} (총 ${b.total}종)`;
+}
+
+/* "제작 리소스" 칸에서 실제 폴더/소재 링크만 뽑아냄 (앞뒤에 다른 설명 글자가 섞여 있어도) */
+function s_firstUrl(text){
+  const m = String(text || '').match(/https?:\/\/\S+/);
+  return m ? m[0] : '';
 }
 
 /* 브랜드 칩: 미샤 빨강 · 잇미샤 파랑 · EBM 초록 (피그마 섹션 색점과 동일). "미샤, 잇미샤, EBM"처럼 여러 개면 칩 여러 개 */
@@ -1434,10 +1450,16 @@ function s_renderResult(tableRows, groups, aggregate, wedAgg, tabName, hasBaseli
     html += '<div class="card">';
     html += `<details class="sub-details" open><summary>${ICON_CHEVRON_SM}데이터 확인 ${flaggedRows.length}건 — 집계가 부풀려질 수 있어요</summary><ul class="excluded-list">`;
     flaggedRows.forEach(r => {
-      const tag = r.isDupCampaign ? '<span class="badge danger">중복 의심</span>' : '<span class="badge warn">날짜 확인</span>';
       const reason = r.isDupCampaign ? '같은 브랜드-기획전명이 이 탭에 두 번 이상 있어요. 주차가 다르면 실제로는 중복이 아닐 수 있어요.' : r.anomaly;
+      const tagCls = r.isDupCampaign ? 'badge danger info-tip' : 'badge warn info-tip';
+      const tagLabel = r.isDupCampaign ? '중복 의심' : '날짜 확인';
+      const tag = `<span class="${tagCls}" data-tooltip="${esc(reason)}" tabindex="0">${tagLabel}</span>`;
+      const resourceUrl = s_firstUrl(r.resource);
+      const campaignHtml = resourceUrl
+        ? `<a href="${esc(resourceUrl)}" target="_blank" rel="noopener">${esc(r.campaign)}</a>`
+        : esc(r.campaign);
       const sheetUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/edit?range=${encodeURIComponent(tabName)}!A${r.sheetRow}`;
-      html += `<li>${s_brandChips(r.brand)} ${esc(r.campaign)} <span class="badge dim">${esc(r.week)}</span> — ${tag} ${esc(reason)} <a href="${sheetUrl}" target="_blank" rel="noopener">${r.sheetRow}행 시트에서 보기</a></li>`;
+      html += `<li>${s_brandChips(r.brand)} ${campaignHtml} <span class="badge dim">${esc(r.week)}</span> — ${tag} <a href="${sheetUrl}" target="_blank" rel="noopener">${r.sheetRow}행 시트에서 보기</a></li>`;
     });
     html += '</ul></details></div>';
   }
